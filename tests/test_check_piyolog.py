@@ -121,6 +121,32 @@ class PiyoLogCheckTests(unittest.TestCase):
         timestamp = MODULE.parse_timestamp("2026-12-06T15:00:00+09:00")
         self.assertEqual(timestamp, datetime(2026, 12, 6, 6, 0, tzinfo=UTC))
 
+    def test_last_record_is_formatted_in_japanese_jst(self):
+        timestamp = MODULE.parse_timestamp("2026-12-06T02:05:00Z")
+        self.assertEqual(
+            MODULE.format_jst_timestamp(timestamp),
+            "2026年12月6日 11:05（JST）",
+        )
+
+    def test_last_record_notification_uses_japanese_jst(self):
+        items = {
+            "Pee": {
+                "name": "Pee",
+                "threshold": timedelta(hours=6),
+            }
+        }
+        notifications = MODULE.evaluate(
+            items,
+            [],
+            NOW,
+            timedelta(hours=24),
+            {"last_seen": {"Pee": "2026-12-06T09:00:00Z"}, "notified": {}},
+        )
+        self.assertIn("2026年12月6日 18:00（JST）", notifications[0][1])
+        last_record_text = notifications[0][1].split("Last record:", 1)[1]
+        self.assertNotIn("Z", last_record_text)
+        self.assertNotIn("2026-12-06T", last_record_text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -51,6 +51,14 @@ def iso_timestamp(value):
     return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def format_jst_timestamp(value):
+    jst = value.astimezone(timezone(timedelta(hours=9)))
+    return (
+        f"{jst.year}年{jst.month}月{jst.day}日 "
+        f"{jst.hour:02d}:{jst.minute:02d}（JST）"
+    )
+
+
 def format_duration(duration):
     total_minutes = int(duration.total_seconds() // 60)
     if total_minutes < 60:
@@ -238,7 +246,7 @@ def evaluate(items, records, generated_at, range_duration, state):
                         (
                             item["name"],
                             f"No {item['name']} record for {format_duration(elapsed)}.\n"
-                            f"Last record: {iso_timestamp(last_seen)}",
+                            f"Last record: {format_jst_timestamp(last_seen)}",
                             record_type,
                             notification_key,
                         )
