@@ -15,6 +15,7 @@ import yaml
 
 
 DURATION_RE = re.compile(r"^([1-9][0-9]*)(m|min|h|d)$")
+NTFY_TITLE = "PiyoLog: record missing"
 
 
 class CheckError(Exception):
@@ -287,7 +288,7 @@ def main():
     notifications = evaluate(items, records, generated_at, range_duration, state)
 
     for name, message, record_type, notification_key in notifications:
-        send_notification(ntfy_url, f"ぴよログ: {name}の記録なし", message)
+        send_notification(ntfy_url, NTFY_TITLE, message)
         state["notified"][record_type] = notification_key
 
     save_state(state_path, state)

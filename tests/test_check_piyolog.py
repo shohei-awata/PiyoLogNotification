@@ -169,6 +169,10 @@ class PiyoLogCheckTests(unittest.TestCase):
         )
         self.assertIn("取得した1日のフィード内におしっこの記録が見つかりません", notifications[0][1])
 
+    def test_ntfy_title_is_ascii_safe(self):
+        MODULE.NTFY_TITLE.encode("latin-1")
+        self.assertEqual(MODULE.NTFY_TITLE, "PiyoLog: record missing")
+
 
 if __name__ == "__main__":
     unittest.main()
