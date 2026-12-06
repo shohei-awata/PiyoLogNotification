@@ -170,7 +170,7 @@ GitHub Actions Cacheに最後の記録時刻と通知済み状態を保存しま
 
 ## 実行
 
-- 毎時UTC 17分に自動実行します。
+- 毎時UTC 0分に自動実行します。
 - Actionsページの「Run workflow」で手動実行できます。
 - スケジュール実行にはGitHub側の遅延があり得ます。厳密な時刻保証ではありません。
 - テスト通知は「Test PiyoLog Custom5 notification」を選択して「Run workflow」で送信できます。
