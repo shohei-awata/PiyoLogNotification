@@ -105,8 +105,8 @@ def load_feed(url):
             url,
             headers={
                 "Accept": "application/json",
-                "Cache-Control": "max-age=0",
-                "User-Agent": "PiyoLogNotification/1.0",
+                "Cache-Control": "no-cache",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
             },
             method="GET",
         )
