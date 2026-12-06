@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   check:
+    name: Check PiyoLog records and send notifications
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
