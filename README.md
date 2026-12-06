@@ -108,11 +108,8 @@ items:
 
 | 通知名 | 記録種別 | 閾値 |
 |---|---|---|
-| Formula | `Formula` | 4時間 |
-| Breastfeeding | `BreastFeeding` | 6時間 |
-| Pee | `Pee` | 6時間 |
-| Poop | `Poop` | 12時間 |
-| Sleep | `Sleep` | 12時間 |
+| 水交換 | `Custom5` | 4時間 |
+| うんち | `Poop` | 2日 |
 
 子どもの生活リズムに合わせて閾値を編集してください。
 

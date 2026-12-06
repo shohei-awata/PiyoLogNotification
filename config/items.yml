@@ -3,3 +3,8 @@ items:
     type: Custom5
     threshold: 4h
     enabled: true
+
+  - name: うんち
+    type: Poop
+    threshold: 2d
+    enabled: true
