@@ -1,0 +1,25 @@
+items:
+  - name: Formula
+    type: Formula
+    threshold: 4h
+    enabled: true
+
+  - name: Breastfeeding
+    type: BreastFeeding
+    threshold: 6h
+    enabled: true
+
+  - name: Pee
+    type: Pee
+    threshold: 6h
+    enabled: true
+
+  - name: Poop
+    type: Poop
+    threshold: 12h
+    enabled: true
+
+  - name: Sleep
+    type: Sleep
+    threshold: 12h
+    enabled: true
