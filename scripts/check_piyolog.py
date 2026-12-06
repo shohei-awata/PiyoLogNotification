@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import http.client
 import json
 import os
 import re
@@ -16,6 +17,7 @@ import yaml
 
 DURATION_RE = re.compile(r"^([1-9][0-9]*)(m|min|h|d)$")
 NTFY_TITLE = "PiyoLog: record missing"
+FEED_ERROR_TITLE = "PiyoLog: feed error"
 
 
 class CheckError(Exception):
@@ -131,6 +133,9 @@ def load_feed(url):
         except urllib.error.URLError as exc:
             if attempt == 2:
                 raise CheckError(f"Could not reach PiyoLog: {exc.reason}") from exc
+        except (http.client.HTTPException, OSError) as exc:
+            if attempt == 2:
+                raise CheckError(f"Could not read PiyoLog response: {exc}") from exc
         except json.JSONDecodeError as exc:
             raise CheckError("PiyoLog returned invalid JSON") from exc
 
@@ -156,7 +161,7 @@ def load_feed(url):
 
 def load_state(path):
     if not path.exists():
-        return {"last_seen": {}, "notified": {}}
+        return {"last_seen": {}, "notified": {}, "feed_error_notified": False}
     try:
         with path.open("r", encoding="utf-8") as handle:
             state = json.load(handle)
@@ -167,7 +172,12 @@ def load_state(path):
         raise CheckError("Invalid state file")
     state.setdefault("last_seen", {})
     state.setdefault("notified", {})
-    if not isinstance(state["last_seen"], dict) or not isinstance(state["notified"], dict):
+    state.setdefault("feed_error_notified", False)
+    if (
+        not isinstance(state["last_seen"], dict)
+        or not isinstance(state["notified"], dict)
+        or not isinstance(state["feed_error_notified"], bool)
+    ):
         raise CheckError("Invalid state file")
     return state
 
@@ -283,8 +293,23 @@ def main():
     state_path = Path(os.environ.get("STATE_PATH", ".cache/piyolog-state.json"))
 
     items = load_config(config_path)
-    records, generated_at, range_duration = load_feed(feed_url)
     state = load_state(state_path)
+    try:
+        records, generated_at, range_duration = load_feed(feed_url)
+    except CheckError as exc:
+        if not state["feed_error_notified"]:
+            message = (
+                "PiyoLogのデータフィードを取得できませんでした。\n"
+                "作成から90日経過した期限切れ、通信障害、またはフィード形式の問題が考えられます。"
+                "フィードを確認し、必要なら再作成してPIYOLOG_FEED_URLを更新してください。\n"
+                f"詳細: {exc}"
+            )
+            send_notification(ntfy_url, FEED_ERROR_TITLE, message)
+            state["feed_error_notified"] = True
+            save_state(state_path, state)
+        raise
+
+    state["feed_error_notified"] = False
     notifications = evaluate(items, records, generated_at, range_duration, state)
 
     for name, message, record_type, notification_key in notifications:
