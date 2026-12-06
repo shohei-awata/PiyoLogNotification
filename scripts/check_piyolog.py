@@ -62,14 +62,14 @@ def format_jst_timestamp(value):
 def format_duration(duration):
     total_minutes = int(duration.total_seconds() // 60)
     if total_minutes < 60:
-        return f"{total_minutes} minutes"
+        return f"{total_minutes}分"
     if total_minutes < 1440:
         hours = total_minutes // 60
         minutes = total_minutes % 60
-        return f"{hours} hours" if minutes == 0 else f"{hours} hours {minutes} minutes"
+        return f"{hours}時間" if minutes == 0 else f"{hours}時間{minutes}分"
     days = total_minutes // 1440
     hours = (total_minutes % 1440) // 60
-    return f"{days} days" if hours == 0 else f"{days} days {hours} hours"
+    return f"{days}日" if hours == 0 else f"{days}日{hours}時間"
 
 
 def load_config(path):
@@ -245,8 +245,8 @@ def evaluate(items, records, generated_at, range_duration, state):
                     notifications.append(
                         (
                             item["name"],
-                            f"No {item['name']} record for {format_duration(elapsed)}.\n"
-                            f"Last record: {format_jst_timestamp(last_seen)}",
+                            f"{item['name']}の記録が{format_duration(elapsed)}ありません。\n"
+                            f"最終記録: {format_jst_timestamp(last_seen)}",
                             record_type,
                             notification_key,
                         )
@@ -260,7 +260,8 @@ def evaluate(items, records, generated_at, range_duration, state):
                 notifications.append(
                     (
                         item["name"],
-                        f"No {item['name']} record found in the {format_duration(range_duration)} feed.",
+                        f"取得した{format_duration(range_duration)}のフィード内に"
+                        f"{item['name']}の記録が見つかりません。",
                         record_type,
                         notification_key,
                     )
@@ -286,7 +287,7 @@ def main():
     notifications = evaluate(items, records, generated_at, range_duration, state)
 
     for name, message, record_type, notification_key in notifications:
-        send_notification(ntfy_url, f"PiyoLog: {name} overdue", message)
+        send_notification(ntfy_url, f"ぴよログ: {name}の記録なし", message)
         state["notified"][record_type] = notification_key
 
     save_state(state_path, state)

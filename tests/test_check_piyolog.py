@@ -143,9 +143,31 @@ class PiyoLogCheckTests(unittest.TestCase):
             {"last_seen": {"Pee": "2026-12-06T09:00:00Z"}, "notified": {}},
         )
         self.assertIn("2026年12月6日 18:00（JST）", notifications[0][1])
-        last_record_text = notifications[0][1].split("Last record:", 1)[1]
+        last_record_text = notifications[0][1].split("最終記録:", 1)[1]
         self.assertNotIn("Z", last_record_text)
         self.assertNotIn("2026-12-06T", last_record_text)
+        self.assertIn("Peeの記録が6時間ありません", notifications[0][1])
+
+    def test_duration_is_formatted_in_japanese(self):
+        self.assertEqual(MODULE.format_duration(timedelta(minutes=30)), "30分")
+        self.assertEqual(MODULE.format_duration(timedelta(hours=6)), "6時間")
+        self.assertEqual(MODULE.format_duration(timedelta(hours=26)), "1日2時間")
+
+    def test_initial_feed_notification_is_in_japanese(self):
+        items = {
+            "Pee": {
+                "name": "おしっこ",
+                "threshold": timedelta(hours=6),
+            }
+        }
+        notifications = MODULE.evaluate(
+            items,
+            [],
+            NOW,
+            timedelta(hours=24),
+            {"last_seen": {}, "notified": {}},
+        )
+        self.assertIn("取得した1日のフィード内におしっこの記録が見つかりません", notifications[0][1])
 
 
 if __name__ == "__main__":
