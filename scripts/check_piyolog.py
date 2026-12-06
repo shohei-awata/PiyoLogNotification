@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+
+import json
+import os
+import re
+import random
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import yaml
+
+
+DURATION_RE = re.compile(r"^([1-9][0-9]*)(m|min|h|d)$")
+
+
+class CheckError(Exception):
+    pass
+
+
+def parse_duration(value):
+    match = DURATION_RE.fullmatch(str(value).strip())
+    if not match:
+        raise CheckError(f"Invalid duration: {value!r}")
+
+    amount = int(match.group(1))
+    unit = match.group(2)
+    if unit in ("m", "min"):
+        return timedelta(minutes=amount)
+    if unit == "h":
+        return timedelta(hours=amount)
+    return timedelta(days=amount)
+
+
+def parse_timestamp(value):
+    if not isinstance(value, str):
+        raise CheckError("Invalid timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise CheckError(f"Invalid ISO 8601 timestamp: {value}") from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def iso_timestamp(value):
+    return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def format_duration(duration):
+    total_minutes = int(duration.total_seconds() // 60)
+    if total_minutes < 60:
+        return f"{total_minutes} minutes"
+    if total_minutes < 1440:
+        hours = total_minutes // 60
+        minutes = total_minutes % 60
+        return f"{hours} hours" if minutes == 0 else f"{hours} hours {minutes} minutes"
+    days = total_minutes // 1440
+    hours = (total_minutes % 1440) // 60
+    return f"{days} days" if hours == 0 else f"{days} days {hours} hours"
+
+
+def load_config(path):
+    with path.open("r", encoding="utf-8") as handle:
+        document = yaml.safe_load(handle)
+
+    if not isinstance(document, dict) or not isinstance(document.get("items"), list):
+        raise CheckError("Config must contain an items: list")
+
+    items = {}
+    for index, raw in enumerate(document["items"]):
+        if not isinstance(raw, dict):
+            raise CheckError(f"items[{index}] must be a mapping")
+
+        enabled = raw.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise CheckError(f"items[{index}].enabled must be true or false")
+        if not enabled:
+            continue
+
+        name = str(raw.get("name", "")).strip()
+        record_type = str(raw.get("type", "")).strip()
+        if not name or not record_type:
+            raise CheckError(f"items[{index}] requires name and type")
+        if record_type in items:
+            raise CheckError(f"Duplicate record type: {record_type}")
+
+        items[record_type] = {
+            "name": name,
+            "threshold": parse_duration(raw["threshold"]),
+        }
+
+    if not items:
+        raise CheckError("Config has no enabled items")
+    return items
+
+
+def load_feed(url):
+    for attempt in range(3):
+        request = urllib.request.Request(
+            url,
+            headers={
+                "Accept": "application/json",
+                "Cache-Control": "max-age=0",
+                "User-Agent": "PiyoLogNotification/1.0",
+            },
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                if response.status != 200:
+                    raise CheckError(f"PiyoLog returned HTTP {response.status}")
+                payload = json.load(response)
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise CheckError(f"PiyoLog returned HTTP {exc.code}") from exc
+        except urllib.error.URLError as exc:
+            if attempt == 2:
+                raise CheckError(f"Could not reach PiyoLog: {exc.reason}") from exc
+        except json.JSONDecodeError as exc:
+            raise CheckError("PiyoLog returned invalid JSON") from exc
+
+        delay = (2 ** attempt) + random.uniform(0, 1)
+        time.sleep(delay)
+
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise CheckError("Unsupported or invalid PiyoLog feed")
+    if not isinstance(payload.get("records"), list):
+        raise CheckError("PiyoLog feed is missing records")
+
+    generated_at = parse_timestamp(payload.get("generated_at"))
+    range_value = payload.get("range")
+    if not isinstance(range_value, dict):
+        raise CheckError("PiyoLog feed is missing range")
+    range_from = parse_timestamp(range_value.get("from"))
+    range_to = parse_timestamp(range_value.get("to"))
+    if range_to != generated_at:
+        raise CheckError("PiyoLog feed range.to does not match generated_at")
+
+    return payload["records"], generated_at, range_to - range_from
+
+
+def load_state(path):
+    if not path.exists():
+        return {"last_seen": {}, "notified": {}}
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            state = json.load(handle)
+    except (json.JSONDecodeError, OSError) as exc:
+        raise CheckError(f"Could not read state: {exc}") from exc
+
+    if not isinstance(state, dict):
+        raise CheckError("Invalid state file")
+    state.setdefault("last_seen", {})
+    state.setdefault("notified", {})
+    if not isinstance(state["last_seen"], dict) or not isinstance(state["notified"], dict):
+        raise CheckError("Invalid state file")
+    return state
+
+
+def save_state(path, state):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        json.dump(state, handle, ensure_ascii=False, sort_keys=True)
+        handle.write("\n")
+    temporary.replace(path)
+
+
+def latest_records(records):
+    latest = {}
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        record_type = record.get("type")
+        if not isinstance(record_type, str):
+            continue
+        try:
+            timestamp = parse_timestamp(record.get("datetime"))
+        except CheckError:
+            continue
+        if record_type not in latest or timestamp > latest[record_type]:
+            latest[record_type] = timestamp
+    return latest
+
+
+def send_notification(ntfy_url, title, message):
+    request = urllib.request.Request(
+        ntfy_url,
+        data=message.encode("utf-8"),
+        headers={
+            "Title": title,
+            "Priority": "high",
+            "Tags": "baby_bottle,bell",
+            "Content-Type": "text/plain; charset=utf-8",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            if response.status not in (200, 201, 202):
+                raise CheckError(f"ntfy returned HTTP {response.status}")
+    except urllib.error.HTTPError as exc:
+        raise CheckError(f"ntfy returned HTTP {exc.code}") from exc
+    except urllib.error.URLError as exc:
+        raise CheckError(f"Could not reach ntfy: {exc.reason}") from exc
+
+
+def evaluate(items, records, generated_at, range_duration, state):
+    latest = latest_records(records)
+    notifications = []
+
+    for record_type, item in items.items():
+        observed = latest.get(record_type)
+        known_timestamp = state["last_seen"].get(record_type)
+
+        if observed is not None:
+            state["last_seen"][record_type] = iso_timestamp(observed)
+            known_timestamp = iso_timestamp(observed)
+            state["notified"].pop(record_type, None)
+
+        if known_timestamp is not None:
+            try:
+                last_seen = parse_timestamp(known_timestamp)
+            except CheckError:
+                state["notified"].pop(record_type, None)
+                continue
+            elapsed = generated_at - last_seen
+            if elapsed >= item["threshold"]:
+                notification_key = iso_timestamp(last_seen)
+                if state["notified"].get(record_type) != notification_key:
+                    notifications.append(
+                        (
+                            item["name"],
+                            f"No {item['name']} record for {format_duration(elapsed)}.\n"
+                            f"Last record: {iso_timestamp(last_seen)}",
+                            record_type,
+                            notification_key,
+                        )
+                    )
+        elif observed is None and range_duration >= item["threshold"]:
+            # With no previous cache entry, the snapshot must cover the threshold
+            # before absence alone can prove that the item is overdue.
+            elapsed = range_duration
+            notification_key = iso_timestamp(generated_at - elapsed)
+            if state["notified"].get(record_type) != notification_key:
+                notifications.append(
+                    (
+                        item["name"],
+                        f"No {item['name']} record found in the {format_duration(range_duration)} feed.",
+                        record_type,
+                        notification_key,
+                    )
+                )
+
+    return notifications
+
+
+def main():
+    feed_url = os.environ.get("PIYOLOG_FEED_URL", "").strip()
+    ntfy_url = os.environ.get("NTFY_URL", "").strip()
+    if not feed_url:
+        raise CheckError("PIYOLOG_FEED_URL is required")
+    if not ntfy_url:
+        raise CheckError("NTFY_URL is required")
+
+    config_path = Path(os.environ.get("CONFIG_PATH", "config/items.yml"))
+    state_path = Path(os.environ.get("STATE_PATH", ".cache/piyolog-state.json"))
+
+    items = load_config(config_path)
+    records, generated_at, range_duration = load_feed(feed_url)
+    state = load_state(state_path)
+    notifications = evaluate(items, records, generated_at, range_duration, state)
+
+    for name, message, record_type, notification_key in notifications:
+        send_notification(ntfy_url, f"PiyoLog: {name} overdue", message)
+        state["notified"][record_type] = notification_key
+
+    save_state(state_path, state)
+    print(f"Checked {len(items)} item(s); sent {len(notifications)} notification(s).")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except CheckError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise SystemExit(1)
