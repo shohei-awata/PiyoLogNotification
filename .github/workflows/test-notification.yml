@@ -1,0 +1,48 @@
+name: Test PiyoLog Custom5 notification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-custom5-notification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Create 1-minute Custom5 test config
+        env:
+          TEST_CONFIG: ${{ runner.temp }}/piyolog-test-items.yml
+        run: |
+          cat > "$TEST_CONFIG" <<'YAML'
+          items:
+            - name: Custom5テスト
+              type: Custom5
+              threshold: 1m
+              enabled: true
+          YAML
+          echo "TEST_CONFIG=$TEST_CONFIG" >> "$GITHUB_ENV"
+
+      - name: Run main PiyoLog checker in test mode
+        env:
+          PIYOLOG_FEED_URL: ${{ secrets.PIYOLOG_FEED_URL }}
+          NTFY_URL: ${{ secrets.NTFY_URL }}
+          CONFIG_PATH: ${{ env.TEST_CONFIG }}
+          STATE_PATH: ${{ runner.temp }}/piyolog-test-state.json
+        run: |
+          python scripts/check_piyolog.py
