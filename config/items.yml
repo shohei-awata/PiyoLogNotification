@@ -23,3 +23,8 @@ items:
     type: Sleep
     threshold: 12h
     enabled: true
+
+  - name: Custom5
+    type: Custom5
+    threshold: 8h
+    enabled: true
