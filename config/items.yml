@@ -1,7 +1,7 @@
 items:
   - name: 水交換
     type: Custom5
-    threshold: 4h
+    threshold: 12h
     enabled: true
 
   - name: うんち
