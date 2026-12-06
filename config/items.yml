@@ -1,5 +1,5 @@
 items:
-  - name: Water
+  - name: 水交換
     type: Custom5
     threshold: 4h
     enabled: true
