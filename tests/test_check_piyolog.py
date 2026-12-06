@@ -173,6 +173,26 @@ class PiyoLogCheckTests(unittest.TestCase):
         MODULE.NTFY_TITLE.encode("latin-1")
         self.assertEqual(MODULE.NTFY_TITLE, "PiyoLog: record missing")
 
+    def test_poop_notify_after_two_days_from_cached_record(self):
+        items = {
+            "Poop": {
+                "name": "うんち",
+                "threshold": timedelta(days=2),
+            }
+        }
+        notifications = MODULE.evaluate(
+            items,
+            [],
+            NOW,
+            timedelta(hours=24),
+            {
+                "last_seen": {"Poop": "2026-12-04T15:00:00Z"},
+                "notified": {},
+            },
+        )
+        self.assertEqual(len(notifications), 1)
+        self.assertIn("うんちの記録が2日ありません", notifications[0][1])
+
 
 if __name__ == "__main__":
     unittest.main()
