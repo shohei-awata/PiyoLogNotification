@@ -37,6 +37,7 @@ jobs:
             piyolog-state-
 
       - name: Check PiyoLog and notify
+        id: check
         env:
           PIYOLOG_FEED_URL: ${{ secrets.PIYOLOG_FEED_URL }}
           NTFY_URL: ${{ secrets.NTFY_URL }}
@@ -45,7 +46,7 @@ jobs:
         run: python scripts/check_piyolog.py
 
       - name: Save notification state
-        if: success()
+        if: success() || steps.check.outcome == 'failure'
         uses: actions/cache/save@v4
         with:
           path: .cache/piyolog-state.json

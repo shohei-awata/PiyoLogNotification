@@ -1,8 +1,10 @@
 import importlib.util
+import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 
 MODULE_PATH = Path(__file__).parents[1] / "scripts" / "check_piyolog.py"
@@ -35,6 +37,15 @@ class PiyoLogCheckTests(unittest.TestCase):
             state,
         )
         self.assertEqual(len(notifications), 1)
+
+    def test_legacy_state_defaults_feed_error_notification_flag(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "state.json"
+            MODULE.save_state(state_path, {"last_seen": {}, "notified": {}})
+
+            state = MODULE.load_state(state_path)
+
+            self.assertFalse(state["feed_error_notified"])
 
     def test_record_resets_notification_state(self):
         items = {
@@ -192,6 +203,116 @@ class PiyoLogCheckTests(unittest.TestCase):
         )
         self.assertEqual(len(notifications), 1)
         self.assertIn("うんちの記録が2日ありません", notifications[0][1])
+
+    def test_feed_error_notifies_once_and_persists_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "items.yml"
+            state_path = Path(directory) / "state.json"
+            config_path.write_text(
+                "items:\n"
+                "  - name: おしっこ\n"
+                "    type: Pee\n"
+                "    threshold: 6h\n",
+                encoding="utf-8",
+            )
+            environment = {
+                "PIYOLOG_FEED_URL": "https://example.invalid/feed",
+                "NTFY_URL": "https://ntfy.sh/topic",
+                "CONFIG_PATH": str(config_path),
+                "STATE_PATH": str(state_path),
+            }
+            with mock.patch.dict(os.environ, environment), mock.patch.object(
+                MODULE, "load_feed", side_effect=MODULE.CheckError("PiyoLog returned HTTP 410")
+            ), mock.patch.object(MODULE, "send_notification") as send_notification:
+                with self.assertRaisesRegex(MODULE.CheckError, "HTTP 410"):
+                    MODULE.main()
+
+            send_notification.assert_called_once()
+            title = send_notification.call_args.args[1]
+            message = send_notification.call_args.args[2]
+            self.assertEqual(title, MODULE.FEED_ERROR_TITLE)
+            self.assertIn("90日", message)
+            self.assertNotIn("https://example.invalid/feed", message)
+            self.assertTrue(MODULE.load_state(state_path)["feed_error_notified"])
+
+    def test_repeated_feed_error_does_not_notify_again(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "items.yml"
+            state_path = Path(directory) / "state.json"
+            config_path.write_text(
+                "items:\n  - name: おしっこ\n    type: Pee\n    threshold: 6h\n",
+                encoding="utf-8",
+            )
+            MODULE.save_state(
+                state_path,
+                {"last_seen": {}, "notified": {}, "feed_error_notified": True},
+            )
+            environment = {
+                "PIYOLOG_FEED_URL": "https://example.invalid/feed",
+                "NTFY_URL": "https://ntfy.sh/topic",
+                "CONFIG_PATH": str(config_path),
+                "STATE_PATH": str(state_path),
+            }
+            with mock.patch.dict(os.environ, environment), mock.patch.object(
+                MODULE, "load_feed", side_effect=MODULE.CheckError("PiyoLog returned HTTP 410")
+            ), mock.patch.object(MODULE, "send_notification") as send_notification:
+                with self.assertRaisesRegex(MODULE.CheckError, "HTTP 410"):
+                    MODULE.main()
+
+            send_notification.assert_not_called()
+
+    def test_successful_feed_fetch_resets_error_notification_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "items.yml"
+            state_path = Path(directory) / "state.json"
+            config_path.write_text(
+                "items:\n  - name: おしっこ\n    type: Pee\n    threshold: 6h\n",
+                encoding="utf-8",
+            )
+            MODULE.save_state(
+                state_path,
+                {"last_seen": {}, "notified": {}, "feed_error_notified": True},
+            )
+            environment = {
+                "PIYOLOG_FEED_URL": "https://example.invalid/feed",
+                "NTFY_URL": "https://ntfy.sh/topic",
+                "CONFIG_PATH": str(config_path),
+                "STATE_PATH": str(state_path),
+            }
+            record = {"datetime": NOW.isoformat(), "type": "Pee"}
+            with mock.patch.dict(os.environ, environment), mock.patch.object(
+                MODULE, "load_feed", return_value=([record], NOW, timedelta(days=1))
+            ), mock.patch.object(MODULE, "send_notification") as send_notification:
+                MODULE.main()
+
+            self.assertFalse(MODULE.load_state(state_path)["feed_error_notified"])
+            send_notification.assert_not_called()
+
+    def test_failed_feed_error_notification_is_not_saved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "items.yml"
+            state_path = Path(directory) / "state.json"
+            config_path.write_text(
+                "items:\n  - name: おしっこ\n    type: Pee\n    threshold: 6h\n",
+                encoding="utf-8",
+            )
+            environment = {
+                "PIYOLOG_FEED_URL": "https://example.invalid/feed",
+                "NTFY_URL": "https://ntfy.sh/topic",
+                "CONFIG_PATH": str(config_path),
+                "STATE_PATH": str(state_path),
+            }
+            with mock.patch.dict(os.environ, environment), mock.patch.object(
+                MODULE, "load_feed", side_effect=MODULE.CheckError("PiyoLog returned HTTP 410")
+            ), mock.patch.object(
+                MODULE,
+                "send_notification",
+                side_effect=MODULE.CheckError("Could not reach ntfy"),
+            ):
+                with self.assertRaisesRegex(MODULE.CheckError, "Could not reach ntfy"):
+                    MODULE.main()
+
+            self.assertFalse(state_path.exists())
 
 
 if __name__ == "__main__":
