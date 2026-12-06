@@ -1,6 +1,5 @@
 items:
-
-  - name: 水
+  - name: Water
     type: Custom5
     threshold: 4h
     enabled: true
