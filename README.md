@@ -176,9 +176,32 @@ GitHub Actions Cacheに最後の記録時刻と通知済み状態を保存しま
 
 ## 実行
 
-- 通知確認のため、一時的に10分おきに自動実行します。確認後は日本時間の毎時57分に戻します。
-- Actionsページの「Run workflow」で手動実行できます。
-- スケジュール実行にはGitHub側の遅延があり得ます。厳密な時刻保証ではありません。
+### cron-job.orgによる定期実行
+
+GitHub Actionsの`schedule`は使わず、cron-job.orgからGitHub APIを呼び出して定期実行します。以下のジョブをcron-job.orgに設定してください。
+
+1. Fine-grained personal access tokenを作成します。
+   - Repository accessはこのリポジトリだけに限定します。
+   - Repository permissionsは`Actions: Read and write`を設定します。
+2. cron-job.orgで新しいジョブを作成し、日本時間の毎時57分に実行するよう設定します。
+3. リクエストを次のように設定します。
+
+| 設定 | 値 |
+|---|---|
+| URL | `https://api.github.com/repos/shohei-awata/PiyoLogNotification/actions/workflows/check.yml/dispatches` |
+| Method | `POST` |
+| `Accept` header | `application/vnd.github+json` |
+| `Authorization` header | `Bearer <作成したFine-grained token>` |
+| `Content-Type` header | `application/json` |
+| `X-GitHub-Api-Version` header | `2022-11-28` |
+| Request body | `{"ref":"master"}` |
+
+トークンはcron-job.orgの認証情報としてのみ登録し、リポジトリや公開ログに貼り付けないでください。`master`はこのリポジトリのデフォルトブランチです。cron-job.orgのTest Runを実行し、Actionsに「Check PiyoLog inactivity」の実行履歴が表示されることを確認してください。
+
+Actionsページの「Run workflow」から手動実行することもできます。定期実行は外部サービス経由のため、cron-job.org側のジョブが有効であることを確認してください。
+
+### テスト通知
+
 - テスト通知は「Test PiyoLog Custom5 notification」を選択して「Run workflow」で送信できます。
 - テスト実行では本番の設定は変更せず、Custom5だけの一時設定と閾値1分でチェックします。
 - Custom5の最終記録から1分以上経過している場合にテスト通知を送ります。
