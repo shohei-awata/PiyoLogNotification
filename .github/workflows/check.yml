@@ -1,9 +1,6 @@
 name: Check PiyoLog inactivity
 
 on:
-  schedule:
-    - cron: "*/10 * * * *"
-      timezone: "Asia/Tokyo"
   workflow_dispatch:
 
 permissions:
