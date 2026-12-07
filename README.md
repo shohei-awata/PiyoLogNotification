@@ -1,6 +1,6 @@
 # PiyoLog inactivity notifications
 
-PiyoLogの公式データフィードを1時間ごとに取得し、設定した記録種別が一定時間更新されていない場合にntfyへ通知するGitHub Actions構成です。
+PiyoLogの公式データフィードを定期的に取得し、設定した記録種別が一定時間更新されていない場合にntfyへ通知するGitHub Actions構成です。
 
 ## 必要なもの
 
@@ -176,7 +176,7 @@ GitHub Actions Cacheに最後の記録時刻と通知済み状態を保存しま
 
 ## 実行
 
-- 毎時UTC 0分に自動実行します。
+- 通知確認のため、一時的に10分おきに自動実行します。確認後は日本時間の毎時57分に戻します。
 - Actionsページの「Run workflow」で手動実行できます。
 - スケジュール実行にはGitHub側の遅延があり得ます。厳密な時刻保証ではありません。
 - テスト通知は「Test PiyoLog Custom5 notification」を選択して「Run workflow」で送信できます。
