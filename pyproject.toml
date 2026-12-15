@@ -9,8 +9,18 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "black>=26.12.0",
+    "flake8>=7.5.0",
+    "isort>=9.0.2",
     "pytest>=7.4",
 ]
+
+[tool.black]
+line-length = 120
+
+[tool.isort]
+profile = "black"
+line_length = 120
 
 [tool.uv]
 package = false

@@ -7,7 +7,6 @@ from unittest.mock import Mock
 
 import pytest
 
-
 MODULE_PATH = Path(__file__).parents[1] / "scripts" / "check_piyolog.py"
 SPEC = importlib.util.spec_from_file_location("check_piyolog", MODULE_PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
@@ -23,10 +22,7 @@ def app_paths(tmp_path, monkeypatch):
     config_path = tmp_path / "items.yml"
     state_path = tmp_path / "state.json"
     config_path.write_text(
-        "items:\n"
-        "  - name: おしっこ\n"
-        "    type: Pee\n"
-        "    threshold: 6h\n",
+        "items:\n" "  - name: おしっこ\n" "    type: Pee\n" "    threshold: 6h\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("PIYOLOG_FEED_URL", "https://example.invalid/feed")
@@ -291,9 +287,7 @@ def test_repeated_feed_error_does_not_notify_again(app_paths, monkeypatch):
     send_notification.assert_not_called()
 
 
-def test_successful_feed_fetch_resets_error_notification_state(
-    app_paths, monkeypatch
-):
+def test_successful_feed_fetch_resets_error_notification_state(app_paths, monkeypatch):
     _, state_path = app_paths
     MODULE.save_state(
         state_path,

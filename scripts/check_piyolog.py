@@ -11,13 +11,13 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import yaml
 
+logger: logging.Logger = logging.getLogger(__name__)
 
-logger = logging.getLogger(__name__)
-
-DURATION_RE = re.compile(r"^([1-9][0-9]*)(m|min|h|d)$")
+DURATION_RE: re.Pattern[str] = re.compile(r"^([1-9][0-9]*)(m|min|h|d)$")
 NTFY_TITLE = "PiyoLog: record missing"
 FEED_ERROR_TITLE = "PiyoLog: feed error"
 
@@ -26,7 +26,7 @@ class CheckError(Exception):
     pass
 
 
-def parse_duration(value):
+def parse_duration(value: object) -> timedelta:
     match = DURATION_RE.fullmatch(str(value).strip())
     if not match:
         raise CheckError(f"Invalid duration: {value!r}")
@@ -40,7 +40,7 @@ def parse_duration(value):
     return timedelta(days=amount)
 
 
-def parse_timestamp(value):
+def parse_timestamp(value: object) -> datetime:
     if not isinstance(value, str):
         raise CheckError("Invalid timestamp")
     try:
@@ -52,19 +52,16 @@ def parse_timestamp(value):
     return parsed.astimezone(timezone.utc)
 
 
-def iso_timestamp(value):
+def iso_timestamp(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def format_jst_timestamp(value):
+def format_jst_timestamp(value: datetime) -> str:
     jst = value.astimezone(timezone(timedelta(hours=9)))
-    return (
-        f"{jst.year}年{jst.month}月{jst.day}日 "
-        f"{jst.hour:02d}:{jst.minute:02d}（JST）"
-    )
+    return f"{jst.year}年{jst.month}月{jst.day}日 " f"{jst.hour:02d}:{jst.minute:02d}（JST）"
 
 
-def format_duration(duration):
+def format_duration(duration: timedelta) -> str:
     total_minutes = int(duration.total_seconds() // 60)
     if total_minutes < 60:
         return f"{total_minutes}分"
@@ -77,7 +74,7 @@ def format_duration(duration):
     return f"{days}日" if hours == 0 else f"{days}日{hours}時間"
 
 
-def load_config(path):
+def load_config(path: Path) -> dict[str, dict[str, Any]]:
     with path.open("r", encoding="utf-8") as handle:
         document = yaml.safe_load(handle)
 
@@ -112,14 +109,18 @@ def load_config(path):
     return items
 
 
-def load_feed(url):
+def load_feed(url: str) -> tuple[list[object], datetime, timedelta]:
     for attempt in range(3):
         request = urllib.request.Request(
             url,
             headers={
                 "Accept": "application/json",
                 "Cache-Control": "no-cache",
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/143.0.0.0 Safari/537.36"
+                ),
             },
             method="GET",
         )
@@ -141,7 +142,7 @@ def load_feed(url):
         except json.JSONDecodeError as exc:
             raise CheckError("PiyoLog returned invalid JSON") from exc
 
-        delay = (2 ** attempt) + random.uniform(0, 1)
+        delay = (2**attempt) + random.uniform(0, 1)
         time.sleep(delay)
 
     if not isinstance(payload, dict) or payload.get("schema_version") != 1:
@@ -161,7 +162,7 @@ def load_feed(url):
     return payload["records"], generated_at, range_to - range_from
 
 
-def load_state(path):
+def load_state(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {"last_seen": {}, "notified": {}, "feed_error_notified": False}
     try:
@@ -184,7 +185,7 @@ def load_state(path):
     return state
 
 
-def save_state(path, state):
+def save_state(path: Path, state: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
     with temporary.open("w", encoding="utf-8") as handle:
@@ -193,7 +194,7 @@ def save_state(path, state):
     temporary.replace(path)
 
 
-def latest_records(records):
+def latest_records(records: list[object]) -> dict[str, datetime]:
     latest = {}
     for record in records:
         if not isinstance(record, dict):
@@ -210,7 +211,7 @@ def latest_records(records):
     return latest
 
 
-def send_notification(ntfy_url, title, message):
+def send_notification(ntfy_url: str, title: str, message: str) -> None:
     request = urllib.request.Request(
         ntfy_url,
         data=message.encode("utf-8"),
@@ -232,7 +233,13 @@ def send_notification(ntfy_url, title, message):
         raise CheckError(f"Could not reach ntfy: {exc.reason}") from exc
 
 
-def evaluate(items, records, generated_at, range_duration, state):
+def evaluate(
+    items: dict[str, dict[str, Any]],
+    records: list[object],
+    generated_at: datetime,
+    range_duration: timedelta,
+    state: dict[str, Any],
+) -> list[tuple[str, str, str, str]]:
     latest = latest_records(records)
     notifications = []
 
@@ -283,7 +290,7 @@ def evaluate(items, records, generated_at, range_duration, state):
     return notifications
 
 
-def main():
+def main() -> None:
     """PiyoLogの記録を確認し、必要な通知を送信する。"""
     feed_url = os.environ.get("PIYOLOG_FEED_URL", "").strip()
     ntfy_url = os.environ.get("NTFY_URL", "").strip()

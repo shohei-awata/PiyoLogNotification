@@ -1,0 +1,36 @@
+name: Python CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Check formatting with Black
+        run: uv run --locked --no-sync black --check .
+
+      - name: Check import order with isort
+        run: uv run --locked --no-sync isort --check-only .
+
+      - name: Lint with flake8
+        run: uv run --locked --no-sync flake8
+
+      - name: Run tests
+        run: uv run --locked --no-sync pytest -v

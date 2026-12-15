@@ -214,6 +214,9 @@ Actionsページの「Run workflow」から手動実行することもできる�
 ```powershell
 uv sync --locked
 uv run --locked pytest -v
+uv run --locked black --check .
+uv run --locked isort --check-only .
+uv run --locked flake8
 ```
 
 実際のフィードをローカルで確認する場合は次のように実行する。
