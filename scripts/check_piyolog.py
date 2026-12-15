@@ -2,10 +2,10 @@
 
 import http.client
 import json
+import logging
 import os
-import re
 import random
-import sys
+import re
 import time
 import urllib.error
 import urllib.request
@@ -14,6 +14,8 @@ from pathlib import Path
 
 import yaml
 
+
+logger = logging.getLogger(__name__)
 
 DURATION_RE = re.compile(r"^([1-9][0-9]*)(m|min|h|d)$")
 NTFY_TITLE = "PiyoLog: record missing"
@@ -282,6 +284,7 @@ def evaluate(items, records, generated_at, range_duration, state):
 
 
 def main():
+    """PiyoLogの記録を確認し、必要な通知を送信する。"""
     feed_url = os.environ.get("PIYOLOG_FEED_URL", "").strip()
     ntfy_url = os.environ.get("NTFY_URL", "").strip()
     if not feed_url:
@@ -317,12 +320,17 @@ def main():
         state["notified"][record_type] = notification_key
 
     save_state(state_path, state)
-    print(f"Checked {len(items)} item(s); sent {len(notifications)} notification(s).")
+    logger.info(
+        "Checked %s item(s); sent %s notification(s).",
+        len(items),
+        len(notifications),
+    )
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     try:
         main()
     except CheckError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        logger.error("%s", exc)
         raise SystemExit(1)

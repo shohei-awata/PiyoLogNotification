@@ -1,4 +1,6 @@
 import importlib.util
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock
@@ -329,3 +331,33 @@ def test_failed_feed_error_notification_is_not_saved(app_paths, monkeypatch):
         MODULE.main()
 
     assert not state_path.exists()
+
+
+def test_main_logs_success_summary(app_paths, monkeypatch, caplog):
+    """正常終了時に確認結果がINFOログへ出力されることを確認する。"""
+    record = {"datetime": NOW.isoformat(), "type": "Pee"}
+    monkeypatch.setattr(
+        MODULE,
+        "load_feed",
+        Mock(return_value=([record], NOW, timedelta(days=1))),
+    )
+    monkeypatch.setattr(MODULE, "send_notification", Mock())
+
+    with caplog.at_level("INFO", logger=MODULE.__name__):
+        MODULE.main()
+
+    assert "Checked 1 item(s); sent 0 notification(s)." in caplog.text
+
+
+def test_cli_logs_errors_at_error_level():
+    """CLIの設定エラーがERRORログとして標準エラーへ出力されることを確認する。"""
+    result = subprocess.run(
+        [sys.executable, str(MODULE_PATH)],
+        capture_output=True,
+        check=False,
+        env={},
+        text=True,
+    )
+
+    assert result.returncode == 1
+    assert "ERROR: PIYOLOG_FEED_URL is required" in result.stderr
