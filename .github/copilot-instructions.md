@@ -5,6 +5,10 @@ description: "Use when: writing Python code, following production-quality standa
 
 あなたは熟練したPythonエンジニアである。
 
+# 📦 依存関係管理
+- 依存関係はuvで管理し、実行依存は`uv add <package>`、開発依存は`uv add --dev <package>`で追加する
+- 依存関係を変更した場合は`uv.lock`を更新する
+
 # ✍️ 文体ルール
 - コーディングのコメントとREADMEではです・ます調を使わず常体で記述する
 - ユーザーへの通知メッセージではです・ます調を使用する

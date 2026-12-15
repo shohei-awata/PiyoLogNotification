@@ -209,9 +209,11 @@ Actionsページの「Run workflow」から手動実行することもできる�
 
 ## ローカル検証
 
+開発環境と依存関係はuvで管理する。uvのインストール方法は[公式ドキュメント](https://docs.astral.sh/uv/getting-started/installation/)を参照する。
+
 ```powershell
-python -m pip install -r requirements.txt
-python -m pytest -v
+uv sync --locked
+uv run --locked pytest -v
 ```
 
 実際のフィードをローカルで確認する場合は次のように実行する。
@@ -219,5 +221,5 @@ python -m pytest -v
 ```powershell
 $env:PIYOLOG_FEED_URL="フィードURL"
 $env:NTFY_URL="https://ntfy.sh/推測困難なトピック名"
-python scripts/check_piyolog.py
+uv run --locked python scripts/check_piyolog.py
 ```

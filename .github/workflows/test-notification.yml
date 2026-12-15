@@ -15,15 +15,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements.txt
+          enable-cache: true
 
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt
+        run: uv sync --locked --no-dev
 
       - name: Create 1-minute Custom5 test config
         env:
@@ -45,4 +44,4 @@ jobs:
           CONFIG_PATH: ${{ env.TEST_CONFIG }}
           STATE_PATH: ${{ runner.temp }}/piyolog-test-state.json
         run: |
-          python scripts/check_piyolog.py
+          uv run --locked --no-sync python scripts/check_piyolog.py
