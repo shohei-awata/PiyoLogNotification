@@ -211,7 +211,7 @@ Actionsページの「Run workflow」から手動実行することもできま�
 
 ```powershell
 python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
+python -m pytest -v
 ```
 
 実際のフィードをローカルで確認する場合は次のように実行します。
